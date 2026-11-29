@@ -105,4 +105,41 @@ describe("VerdictEngine", () => {
       generatedAt: assessment.evaluatedAt,
     });
   });
+
+  it("returns READY for demo issue KAN-5", async () => {
+    const verdictEngine = createDemoVerdictEngine();
+    const assessment = await verdictEngine.evaluate("KAN-5");
+
+    expect(assessment.status).toBe("READY");
+    expect(assessment.evidence).toEqual([]);
+    expect(assessment.decisionTrace.evaluatedRules).toEqual(["NO_EVIDENCE"]);
+  });
+
+  it("returns NEEDS_REVIEW for demo issue KAN-6", async () => {
+    const verdictEngine = createDemoVerdictEngine();
+    const assessment = await verdictEngine.evaluate("KAN-6");
+
+    expect(assessment.status).toBe("NEEDS_REVIEW");
+    expect(assessment.evidence).toHaveLength(1);
+    expect(assessment.evidence[0].type).toBe("OPEN_INCIDENT");
+    expect(assessment.evidence[0].blocking).toBe(false);
+    expect(assessment.decisionTrace.evaluatedRules).toEqual([
+      "EVIDENCE_EXISTS",
+      "OPEN_INCIDENT",
+    ]);
+  });
+
+  it("returns BLOCKED for demo issue KAN-7", async () => {
+    const verdictEngine = createDemoVerdictEngine();
+    const assessment = await verdictEngine.evaluate("KAN-7");
+
+    expect(assessment.status).toBe("BLOCKED");
+    expect(assessment.evidence).toHaveLength(1);
+    expect(assessment.evidence[0].type).toBe("ADR_CONFLICT");
+    expect(assessment.evidence[0].blocking).toBe(true);
+    expect(assessment.decisionTrace.evaluatedRules).toEqual([
+      "ANY_BLOCKING_EVIDENCE",
+      "ADR_CONFLICT",
+    ]);
+  });
 });

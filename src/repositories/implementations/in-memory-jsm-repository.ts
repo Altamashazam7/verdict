@@ -13,14 +13,30 @@ const KAN_4_OPEN_INCIDENT: readonly EvidenceItem[] = [
   },
 ];
 
+const KAN_6_OPEN_INCIDENT: readonly EvidenceItem[] = [
+  {
+    id: "open-p2-incident",
+    type: "OPEN_INCIDENT",
+    title: "Open P2 Incident",
+    source: "JSM",
+    sourceId: "KAN-6-P2-INCIDENT",
+    description:
+      "INC-64 remains open and needs review before the release proceeds.",
+    blocking: false,
+  },
+];
+
 export class InMemoryJsmRepository implements JsmRepository {
   public async findOpenIncidentEvidence(
     issueKey: string,
   ): Promise<EvidenceItem[]> {
-    if (issueKey !== "KAN-4") {
-      return [];
+    switch (issueKey) {
+      case "KAN-4":
+        return KAN_4_OPEN_INCIDENT.map((item) => ({ ...item }));
+      case "KAN-6":
+        return KAN_6_OPEN_INCIDENT.map((item) => ({ ...item }));
+      default:
+        return [];
     }
-
-    return KAN_4_OPEN_INCIDENT.map((item) => ({ ...item }));
   }
 }
