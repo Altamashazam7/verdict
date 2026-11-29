@@ -57,7 +57,7 @@ function deriveRemediationActions(
     }
   }
 
-  return [...actions.values()];
+  return Array.from(actions.values());
 }
 
 export class VerdictEngine {

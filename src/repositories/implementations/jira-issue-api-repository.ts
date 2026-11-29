@@ -170,13 +170,19 @@ export class JiraIssueApiRepository implements JiraIssueRepository {
     }
 
     const value = fields[configuration.fieldId];
-    if (value === null || typeof value === "string") {
+    if (value === null) {
+      return null;
+    }
+    if (typeof value === "string") {
       return value;
     }
 
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
       const fieldValue = (value as Record<string, unknown>).value;
-      if (fieldValue === null || typeof fieldValue === "string") {
+      if (fieldValue === null) {
+        return null;
+      }
+      if (typeof fieldValue === "string") {
         return fieldValue;
       }
     }

@@ -1,6 +1,18 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
+import { createDemoVerdictEngine } from './verdict-engine/verdict-engine-factory.ts';
+import { createAssessmentPresentationModel } from './domain/presentation-model.ts';
+
 const resolver = new Resolver();
+
+export async function evaluateIssueVerdict(issueKey) {
+  if (typeof issueKey !== 'string' || issueKey.trim().length === 0) {
+    throw new Error('A Jira issue key is required.');
+  }
+
+  const assessment = await createDemoVerdictEngine().evaluate(issueKey);
+  return createAssessmentPresentationModel(assessment);
+}
 
 resolver.define('fetchLabels', async (req) => {
   const key = req.context.extension.issue.key;
@@ -16,6 +28,11 @@ resolver.define('fetchLabels', async (req) => {
   }
 
   return label;
+});
+
+resolver.define('evaluateVerdict', async (req) => {
+  const issueKey = req.context.extension.issue.key;
+  return evaluateIssueVerdict(issueKey);
 });
 
 export const handler = resolver.getDefinitions();
