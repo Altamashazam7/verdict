@@ -1,5 +1,5 @@
-import type { VerdictAssessment } from "../../domain/verdict-assessment";
+import type { EvidenceItem } from "../../domain/evidence-item";
 
 export interface ContextGuard {
-  evaluate(issueKey: string): Promise<VerdictAssessment>;
+  evaluate(issueKey: string): Promise<EvidenceItem[]>;
 }

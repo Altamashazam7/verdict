@@ -4,12 +4,17 @@
   "main": "index.js",
   "license": "MIT",
   "private": true,
+  "scripts": {
+    "test": "vitest run"
+  },
   "devDependencies": {
     "eslint": "^8.56.0",
-    "eslint-plugin-react-hooks": "^4.6.0"
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@forge/api": "8.5.0-next.4",
     "@forge/resolver": "2.0.2",
-    "@forge/api": "8.5.0-next.4"
+    "zod": "^4.6.7"
   }
 }
