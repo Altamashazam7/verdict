@@ -1,15 +1,15 @@
-# Assessment context strategy for ADR evaluation
+# Assessment context for ADR evaluation
 
 ## Purpose
 
-The existing `AssessmentContext` is insufficient for deterministic Confluence
-ADR conflict detection. It contains only an issue key and collected evidence,
-while the live Confluence repository requires Jira facts that describe the
-work item's architecture.
+The target `AssessmentContext` now carries a Jira issue snapshot, explicit ADR
+references, applicable services/systems, and normalized proposed requirements.
+The live Confluence repository uses these typed facts for deterministic ADR
+conflict detection. The legacy context variant still contains only an issue
+key and collected evidence and is not accepted by the live adapter.
 
-This document defines the information an assessment context must carry between
-Jira collection and ADR evaluation. It describes the contract only; it does
-not change source files or repository implementations.
+This document records the assessment-context contract between Jira collection
+and ADR evaluation, including its current implementation boundary.
 
 This contract implements the requirements in
 [ADR conflict strategy](./adr-conflict-strategy.md) and supports the live
@@ -333,15 +333,17 @@ The MVP should accept a narrow, explicit context:
 - Require normalization configuration for each key.
 - Reject missing or unsupported values.
 
-### MVP repository behavior
+### Implemented repository behavior
 
-The live Confluence repository should receive a complete assessment context,
-not only `issueKey`. It should fetch only resolved ADR pages and return evidence
-only for confirmed conflicts.
+The live Confluence repository receives a target assessment context, not only
+`issueKey`. It fetches resolved ADR pages and returns evidence only for
+confirmed conflicts. The runtime resolver selects the live path only when its
+required Forge environment configuration is complete; otherwise it preserves
+the in-memory demo path. Both paths are explicit in the returned runtime mode.
 
-The existing evidence aggregation must remain fail-visible: if the context or
-Confluence collection rejects, the full assessment must reject instead of
-falling through to a ready verdict.
+Evidence aggregation remains fail-visible: if context collection or Confluence
+evaluation rejects, the full live assessment rejects instead of falling
+through to a ready verdict.
 
 ## 9. Future contract
 
@@ -378,18 +380,15 @@ AI-derived or semantic similarity data must be untrusted candidate metadata.
 It cannot become an accepted ADR relationship or blocking evidence without
 deterministic validation and, if applicable, authorized human confirmation.
 
-## Minimum implementation gate
+## Connected-site rollout gate
 
-Implementation should not proceed until the following are agreed:
+The adapter code is implemented, but a live site rollout still requires:
 
-1. the Jira field IDs or remote-link types used for ADR references;
-2. the exact Confluence URL/content-ID format accepted;
-3. the stable Jira field source for proposed requirements;
-4. the stable service/system identifier field and normalization mapping;
-5. the MVP requirement-key allowlist;
-6. the exact enum/string normalization rules;
-7. the fail behavior for missing, inaccessible, and ambiguous fields;
-8. the issue snapshot mechanism;
-9. the tenant ADR space and page-property contract;
-10. fixtures that prove matching, conflicting, unlinked, unresolved,
-    superseded, duplicate, and inaccessible scenarios.
+1. Configure tenant-specific Jira field IDs, aliases, and normalization.
+2. Configure the ADR space key and metadata property key.
+3. Confirm that the installed app and acting users have the required Confluence
+   scopes and page permissions.
+4. Validate positive, matching, historical, unresolved, duplicate-current, and
+   inaccessible ADR cases against a connected development site.
+5. Keep the active demo resolver on the in-memory path unless the user
+   explicitly configures and validates an all-live assessment.

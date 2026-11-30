@@ -1,5 +1,9 @@
 import api, { route } from "@forge/api";
 import type { EvidenceItem } from "../../domain/evidence-item";
+import {
+  getAssessmentIssueKey,
+  type AssessmentRepositoryInput,
+} from "../assessment-repository-input";
 import type { JsmRepository } from "../jsm-repository";
 
 interface JsmSearchRequest {
@@ -17,8 +21,10 @@ interface JsmSearchResponse {
 export interface JsmIncidentConfiguration {
   serviceProjectKey: string;
   incidentIssueTypeId: string;
-  p1PriorityIds: readonly string[];
-  nonP1PriorityIds: readonly string[];
+  blockingPriorityIds: readonly string[];
+  reviewPriorityIds: readonly string[];
+  blockingPriorityNames?: readonly string[];
+  reviewPriorityNames?: readonly string[];
   authenticationServiceComponentIds: readonly string[];
   authenticationServiceName: string;
 }
@@ -73,8 +79,9 @@ export class JsmRequestApiRepository implements JsmRepository {
   }
 
   public async findOpenIncidentEvidence(
-    issueKey: string,
+    input: AssessmentRepositoryInput,
   ): Promise<EvidenceItem[]> {
+    const issueKey = getAssessmentIssueKey(input);
     const configuration = this.configuration;
     if (!configuration) {
       throw new JsmRequestConfigurationError(
@@ -144,19 +151,35 @@ export class JsmRequestApiRepository implements JsmRepository {
       );
     }
 
-    this.validateIdList(configuration.p1PriorityIds, "P1 priority");
-    this.validateIdList(configuration.nonP1PriorityIds, "non-P1 priority");
+    this.validatePriorityValues(
+      configuration.blockingPriorityIds,
+      configuration.blockingPriorityNames ?? [],
+      "blocking priority",
+    );
+    this.validatePriorityValues(
+      configuration.reviewPriorityIds,
+      configuration.reviewPriorityNames ?? [],
+      "review priority",
+    );
     this.validateIdList(
       configuration.authenticationServiceComponentIds,
       "authentication service component",
     );
 
-    const p1PriorityIds = new Set(configuration.p1PriorityIds);
+    const blockingPriorityIds = new Set(configuration.blockingPriorityIds);
+    const blockingPriorityNames = new Set(
+      configuration.blockingPriorityNames ?? [],
+    );
     if (
-      configuration.nonP1PriorityIds.some((id) => p1PriorityIds.has(id))
+      configuration.reviewPriorityIds.some((id) =>
+        blockingPriorityIds.has(id),
+      ) ||
+      (configuration.reviewPriorityNames ?? []).some((name) =>
+        blockingPriorityNames.has(name),
+      )
     ) {
       throw new JsmRequestConfigurationError(
-        "A Jira priority cannot be configured as both P1 and non-P1.",
+        "A Jira priority cannot be configured as both blocking and review.",
       );
     }
 
@@ -168,9 +191,35 @@ export class JsmRequestApiRepository implements JsmRepository {
   }
 
   private validateIdList(values: readonly string[], label: string): void {
-    if (values.length === 0 || values.some((value) => !/^\d+$/.test(value))) {
+    if (
+      values.length === 0 ||
+      values.some((value) => !/^\d+$/.test(value))
+    ) {
       throw new JsmRequestConfigurationError(
         `At least one valid numeric ID is required for ${label}.`,
+      );
+    }
+  }
+
+  private validatePriorityValues(
+    ids: readonly string[],
+    names: readonly string[],
+    label: string,
+  ): void {
+    if (ids.length > 0) {
+      this.validateIdList(ids, label);
+    }
+    if (
+      ids.length === 0 &&
+      names.length === 0
+    ) {
+      throw new JsmRequestConfigurationError(
+        `At least one priority ID or name is required for ${label}.`,
+      );
+    }
+    if (names.some((name) => name.trim().length === 0)) {
+      throw new JsmRequestConfigurationError(
+        `Priority names for ${label} must be non-empty.`,
       );
     }
   }
@@ -218,12 +267,24 @@ export class JsmRequestApiRepository implements JsmRepository {
 
     const priority = this.asRecord(fields.priority, "Jira incident priority");
     const priorityId = this.asString(priority.id, "Jira incident priority ID");
-    if (configuration.nonP1PriorityIds.includes(priorityId)) {
-      return undefined;
-    }
-    if (!configuration.p1PriorityIds.includes(priorityId)) {
+    const priorityName =
+      typeof priority.name === "string" ? priority.name : undefined;
+    const isBlockingPriority =
+      configuration.blockingPriorityIds.includes(priorityId) ||
+      (priorityName !== undefined &&
+        (configuration.blockingPriorityNames ?? []).includes(priorityName));
+    const isReviewPriority =
+      configuration.reviewPriorityIds.includes(priorityId) ||
+      (priorityName !== undefined &&
+        (configuration.reviewPriorityNames ?? []).includes(priorityName));
+    if (isBlockingPriority && isReviewPriority) {
       throw new JsmRequestConfigurationError(
-        `Jira priority ${priorityId} is not classified as P1 or non-P1.`,
+        `Jira priority ${priorityName ?? priorityId} is classified as both blocking and review.`,
+      );
+    }
+    if (!isBlockingPriority && !isReviewPriority) {
+      throw new JsmRequestConfigurationError(
+        `Jira priority ${priorityName ?? priorityId} is not classified as P1 or non-P1 (blocking or review).`,
       );
     }
 
@@ -246,15 +307,20 @@ export class JsmRequestApiRepository implements JsmRepository {
     }
 
     const summary = this.asString(fields.summary, "Jira incident summary");
+    const priorityLabel = priorityName ?? `configured priority ${priorityId}`;
 
     return {
       id: `jsm-open-incident:${incidentKey}`,
       type: "OPEN_INCIDENT",
-      title: "Open P1 Incident",
+      title: priorityName
+        ? `Open ${priorityName} Incident`
+        : isBlockingPriority
+          ? "Open Blocking Incident"
+          : "Open Review Incident",
       source: "JSM",
       sourceId: incidentKey,
-      description: `${incidentKey} remains open at P1, is linked to ${issueKey}, and is associated with ${configuration.authenticationServiceName}. Summary: ${summary}`,
-      blocking: true,
+      description: `${incidentKey} remains open at ${priorityLabel}, is linked to ${issueKey}, and is associated with ${configuration.authenticationServiceName}. Summary: ${summary}`,
+      blocking: isBlockingPriority,
     };
   }
 

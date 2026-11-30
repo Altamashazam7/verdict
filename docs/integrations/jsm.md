@@ -2,10 +2,11 @@
 
 ## Purpose and current boundary
 
-The JSM repository implements
-`JsmRepository.findOpenIncidentEvidence(issueKey)` and returns
-`EvidenceItem[]`. Its output must contain Verdict domain objects only; Jira and
-JSM REST payloads stay inside the adapter.
+The live JSM repository implements the existing `JsmRepository` contract and
+accepts the shared `AssessmentContext` snapshot. It uses the issue key from
+that snapshot for incident search and returns Verdict `EvidenceItem` objects.
+The demo path continues to accept an issue key and uses its in-memory fixture
+repository.
 
 Jira Service Management Cloud APIs are called through Forge's Jira product
 client. There is no separate `requestJsm` method in `@forge/api`.
@@ -65,12 +66,11 @@ No JSM write scope is needed.
    platform.
 5. For customer requests, JSM request status and request type where Jira issue
    fields do not provide the required state.
-6. Configured values that mean “open,” “P1,” and “authentication platform.”
+6. Configured values that mean “open,” blocking priority, review priority, and
+   applicable service/component.
 
-P1 priority labels and incident issue types can differ by site; configure stable
-IDs where possible and map their values explicitly. The current interface only
-accepts a Jira issue key, so the relationship convention must be known to the
-repository.
+Priority selectors may use stable numeric IDs or exact priority names.
+Incident issue types and component IDs are site-specific and must be configured.
 
 ## Mapping to `EvidenceItem`
 
@@ -80,11 +80,15 @@ Emit one item per qualifying open incident.
 | --- | --- |
 | `id` | Stable ID derived from incident issue key, e.g. `jsm:open-incident:INC-92` |
 | `type` | `OPEN_INCIDENT` |
-| `title` | `Open P1 Incident` for qualifying P1 incidents |
+| `title` | `Open <priority> Incident` when a priority name is available |
 | `source` | `JSM` |
 | `sourceId` | Incident issue key, such as `INC-92` |
 | `description` | State that the incident is open and identify its configured service/platform association |
-| `blocking` | `true` when the configured incident policy says this open incident blocks the linked work |
+| `blocking` | `true` for a configured blocking priority; `false` for a configured review priority |
+
+Configured review priorities such as P2 are returned as non-blocking evidence,
+so the assessment becomes `NEEDS_REVIEW` rather than silently treating that
+open incident as no evidence.
 
 Filter out resolved/closed incidents. Do not treat an issue as linked merely
 because it is in the same project.
@@ -99,8 +103,8 @@ because it is in the same project.
 - A 404 from the request-detail endpoint may mean the issue is not a JSM
   customer request or is inaccessible. Use Jira issue data only when the
   configured source model allows it; otherwise surface the mismatch.
-- For 429, honor `Retry-After` with bounded retries. Retry transient network/5xx
-  failures with bounded backoff, then surface the error.
+- The current adapter does not retry 429, network, or 5xx failures; each failed
+  request rejects evidence collection.
 - The current `Promise.all` guard fails the complete assessment on any source
   error. Do not return an empty list after a failed request because the engine
   interprets no evidence as `READY`.

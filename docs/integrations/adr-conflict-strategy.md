@@ -7,14 +7,13 @@ This document defines when a Confluence architecture decision should produce
 and based on explicit, attributable facts; a matching keyword or an ADR's
 existence is not a conflict.
 
-The current `ConfluenceRepository` accepts only an issue key and returns
-`EvidenceItem[]`. The Jira repository currently reads approval state, not the
-work item's technical requirements or its ADR references. The current
-ContextGuard calls the repositories independently. Consequently, the current
-contracts do not provide enough information to compare an ADR requirement with
-what a work item proposes. That gap must be addressed before reliable live
-detection is implemented; the Confluence adapter should not silently fetch or
-interpret unrelated Jira data on its own.
+The live `ConfluenceApiRepository` receives a target `AssessmentContext`
+containing explicit ADR references, applicable services, and normalized
+proposed requirements. It reads typed ADR metadata from a configured
+Confluence content property, then applies the shared exact-value comparison
+logic. The resolver selects the live path only when all required Forge
+environment settings are present and valid; otherwise it preserves the
+in-memory demo path.
 
 ## 1. What an ADR is
 
@@ -73,7 +72,7 @@ collection rather than yield an empty result.
 
 ## 4. Required Confluence data
 
-Each candidate ADR must expose structured, versioned data for:
+Each candidate ADR must expose structured metadata and page provenance for:
 
 | Data | Why it is required |
 | --- | --- |
@@ -86,9 +85,10 @@ Each candidate ADR must expose structured, versioned data for:
 | Comparison operator and normalized required value | Makes conflict evaluation deterministic |
 | Page title and link | Makes the evidence understandable and reviewable |
 
-Store these values in a controlled ADR template or structured page metadata;
-do not derive the authoritative decision state or requirement solely from
-arbitrary body text.
+The current adapter reads ADR ID, decision state, current status, applicability,
+and requirements from the configured content property. It reads page ID,
+version, and title from the Confluence content API. It does not parse the page
+body or infer supersession relationships from text.
 
 The comparison also requires Jira-side facts that are not Confluence data:
 the linked ADR reference, the work item's applicable service/system, and its
@@ -139,30 +139,29 @@ pairs were successfully and completely evaluated.
   a non-binding example rather than the implementation target. Require typed
   issue-side values.
 
-## 7. MVP detection strategy
+## 7. Current implementation and remaining boundary
 
-1. Agree on a controlled ADR template with stable ADR ID, accepted/current
-   state, scope, supersession, and structured requirement key/operator/value.
-2. Require an explicit Jira-to-Confluence ADR reference and a structured
-   source for the work item's proposed values.
-3. Pass the ADR reference, applicable service, and proposed requirement
-   values into the assessment context. Do not have the Confluence repository
-   independently infer Jira requirements.
-4. Fetch only linked ADR pages, validate permissions and pagination, and
-   select exactly one current accepted version per ADR ID.
-5. Compare only supported requirement keys using their declared deterministic
-   operators. For the first milestone, support exact equality for a small,
-   agreed set of enumerated requirements.
-6. Emit the blocking `ADR_CONFLICT` item only for a confirmed violation.
-   Surface missing fields, inaccessible data, duplicate current ADRs, and
-   unsupported comparisons as errors; never turn them into empty evidence.
-7. Test matching and conflicting values, unrelated and unlinked ADRs,
-   supersession, duplicate pages, missing metadata, permission errors, and
-   incomplete search results.
+The adapter currently:
 
-The current issue-key-only Confluence contract and approval-only Jira
-repository do not yet provide the required comparison inputs. This is an
-explicit prerequisite to implementing reliable MVP detection.
+1. Requires an explicit target `AssessmentContext` with ADR references,
+   applicable services, and typed proposed requirements.
+2. Resolves numeric content IDs, supported canonical URLs, and ADR IDs.
+   Paginated title search discovers ADR-ID candidates; the metadata property
+   verifies the exact identifier.
+3. Reads page title, ID, version, status, and space, plus a configured strict
+   metadata property.
+4. Evaluates only accepted/current ADR metadata that applies to the assessment
+   services.
+5. Supports exact equality for `enum-id` requirements and emits blocking
+   evidence only for a confirmed mismatch.
+6. Rejects failed context collection, malformed metadata/API responses,
+   inaccessible or unresolved pages, and ambiguous current ADRs.
+
+When required Forge environment settings are absent, the active resolver uses
+the in-memory demo engine. The live path still requires tenant-specific
+field/property configuration and connected-site validation. The adapter does
+not parse ADR body text, retry requests, cache data, or support other
+comparators.
 
 ## 8. Future advanced strategy
 

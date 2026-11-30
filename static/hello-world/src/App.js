@@ -311,7 +311,7 @@ function App() {
                 whiteSpace: 'nowrap',
               }}
             >
-              DEMO MODE
+              {presentation.runtimeMode === 'live' ? 'LIVE MODE' : 'DEMO MODE'}
             </span>
           </div>
         </div>

@@ -1,6 +1,6 @@
 # Forge repository implementation order
 
-## Recommendation
+## Original implementation recommendation
 
 Implement and validate the repositories in this order:
 
@@ -23,6 +23,18 @@ Complexity and risk assume the site-specific configuration called out in each
 plan is confirmed before implementation. An unknown field, issue relationship,
 or permission model increases both.
 
+## Current implementation state
+
+- Jira and JSM live adapters are wired through the configured live engine.
+- `ConfluenceApiRepository` is implemented and tested with mocked Forge API
+  responses. It receives a target `AssessmentContext` and reads ADR metadata
+  from a configured Confluence content property.
+- The active resolver uses the live engine only when every required Forge
+  environment setting is present and valid; otherwise it preserves the demo
+  engine. Connected-site validation is still required before production use.
+- The two Confluence read/search scopes are declared. Apply them to an installed
+  site by deploying and upgrading the app after the live path is configured.
+
 ## Shared implementation constraints
 
 - The repository contracts return `Promise<EvidenceItem[]>`. Keep REST
@@ -31,15 +43,13 @@ or permission model increases both.
   A rejected repository currently rejects the full assessment. Preserve this
   fail-visible behavior: a permission/API failure must not become an empty
   list, since empty evidence can yield `READY`.
-- The current engine factory wires all three in-memory repositories. Test each
-  Forge-backed adapter independently before changing factory wiring.
-- Jira and JSM are now wired through `createVerdictEngine`; Confluence remains
-  in-memory, so this is an intermediate integration state, not a
-  production-ready assessment path. Both live repositories require explicit
-  site configuration and fail closed without it. Keep
-  `createDemoVerdictEngine` explicitly all-in-memory, and do not treat mixed
-  live/demo evidence as a real assessment. Use an all-live configuration only
-  after all repositories are replaced and validated.
+- The live `AssessmentContextGuard` collects the issue context first, then
+  passes the same snapshot object to all three repositories before evidence
+  aggregation.
+- `createDemoVerdictEngine` remains explicitly all-in-memory. The configured
+  live factory accepts Jira, JSM, Jira context, and Confluence adapters; do not
+  treat mixed live/demo evidence as a real assessment. Use an all-live
+  configuration only after tenant configuration and connected-site validation.
 - Keep caching disabled for the MVP. All three source plans identify freshness
   and false-`READY` risks.
 
@@ -130,15 +140,16 @@ Full details: [JSM integration plan](./jsm.md).
 ### Required scopes
 
 - `search:confluence` for content search.
-- `read:confluence-content.all` for page bodies.
-- These are additional to the current Jira scope.
+- `read:confluence-content.all` for page metadata and content properties.
+- These are additional to the Jira scopes.
 
 ### Required Forge APIs
 
 - `api.asUser().requestConfluence(...)` and `route` from `@forge/api`.
 - `GET /wiki/rest/api/content/search` with configured CQL and pagination.
-- `GET /wiki/rest/api/content/{id}?expand=body.storage,version` for the
-  selected ADR's body and version.
+- `GET /wiki/rest/api/content/{id}?expand=version,space` for page metadata.
+- `GET /wiki/rest/api/content/{id}/property/{propertyKey}` for structured ADR
+  metadata.
 
 ### Expected `EvidenceItem` mapping
 
@@ -149,20 +160,20 @@ a stable issue/page/conflict-derived ID, and a description identifying both
 requirements and ADR provenance. Set `blocking: true` only for an authoritative
 and unresolved conflict.
 
-### Main risks and gate
+### Current risks and gate
 
-The current Confluence repository accepts only `issueKey`; the Jira repository
-returns approval evidence, not the work item's OAuth requirement. The
-ContextGuard calls repositories independently, so the Confluence adapter does
-not receive that Jira fact. Before implementation, agree on a trustworthy
-structured source for the issue-side requirement and an explicit issue-to-ADR
-relationship. An ADR search hit alone is not proof of a conflict.
+The adapter now receives ADR references, applicable services, and proposed
+requirement values from `AssessmentContext`. ADR-ID search discovers candidate
+pages only; exact metadata verification and explicit context facts establish
+the comparison. The adapter supports exact equality for `enum-id` requirements
+only and reads a configured content property.
 
-Implement last because it has the most unresolved semantics, needs two
-additional scopes, and requires Confluence body parsing plus a reliable
-cross-source comparison. Adding the scopes before the comparison contract is
-settled would increase deployment and debugging work without producing
-trustworthy evidence.
+The live factory still requires tenant-specific Jira context and Confluence
+configuration. It has not been validated against a connected Atlassian site
+and is not wired to the active Jira demo resolver. Complete connected-site
+permission, metadata, pagination, and scenario testing before presenting the
+live path as production-ready. ADR body parsing, retries, and caching are not
+implemented.
 
 Full details: [Confluence integration plan](./confluence.md).
 
@@ -178,11 +189,11 @@ For each repository, before proceeding to the next:
 4. Verify that only a successful, complete source read can return an empty
    evidence list.
 
-After all three adapters pass, wire them as one all-live set and verify KAN-4
-returns the expected three evidence types and the expected deterministic
-assessment. Keep the all-in-memory demo wiring separate and explicit. Add
-Confluence/JSM scopes only when their live adapters are ready; manifest scope
-changes require a deploy and reinstall/upgrade before connected-site testing.
+Before calling the live path ready, configure and test all live adapters as one
+all-live set and verify KAN-4 returns the expected three evidence types and
+deterministic assessment. Keep the all-in-memory demo wiring separate and
+explicit. The Confluence scopes are declared; a deploy and install upgrade are
+required to apply them to a connected site.
 
 This ordering enables the earliest useful connected-site progress after step
 1, while avoiding a misleading hybrid assessment during the Codegeist demo.

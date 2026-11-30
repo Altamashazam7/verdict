@@ -36,6 +36,7 @@ describe("Forge demo resolver", () => {
     const model = await evaluateIssueVerdict("KAN-4");
 
     expect(model.statusBanner.status).toBe("BLOCKED");
+    expect(model.runtimeMode).toBe("demo");
     expect(model.evidenceCards).toHaveLength(3);
     expect(model.remediationCards).toHaveLength(3);
     expect(model.decisionTrace.status).toBe("BLOCKED");
@@ -45,6 +46,7 @@ describe("Forge demo resolver", () => {
     const model = await evaluateIssueVerdict("KAN-5");
 
     expect(model.statusBanner.status).toBe("READY");
+    expect(model.runtimeMode).toBe("demo");
     expect(model.evidenceCards).toEqual([]);
     expect(model.remediationCards).toEqual([]);
   });

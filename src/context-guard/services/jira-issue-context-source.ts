@@ -462,6 +462,14 @@ export class JiraIssueContextSource implements ContextSource {
         relationshipType: "jira-field",
       };
     }
+    if (/^ADR-[A-Za-z0-9._-]+$/.test(trimmed)) {
+      return {
+        type: "adr-id",
+        value: trimmed,
+        sourceField: fieldId,
+        relationshipType: "jira-field",
+      };
+    }
 
     let url: URL;
     try {

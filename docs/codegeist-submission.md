@@ -33,9 +33,9 @@ evidence, the rule applied, and the next step**. Its status is explainable:
 reviewers can inspect evidence source labels, blocking states, evidence IDs,
 evaluated rules, and remediation guidance.
 
-The current implementation demonstrates this model using fixed in-memory
-scenarios. Evidence labeled Jira, Confluence, or JSM is illustrative demo data;
-the demo does not collect live evidence from those products.
+The default unconfigured demo demonstrates this model using fixed in-memory
+scenarios. Evidence labeled Jira, Confluence, or JSM is illustrative demo data
+in that mode; a fully configured Forge runtime uses the live repositories.
 
 ## Demo walkthrough
 
@@ -60,18 +60,19 @@ remediation; selecting a recommendation does not change issue data.
 
 ## Technical architecture
 
-The Jira UI invokes a Forge resolver. The resolver evaluates the selected issue
-with the demo Verdict engine and converts the validated assessment into a
-presentation model for the UI.
+The Jira UI invokes a Forge resolver. The resolver selects the live engine
+when all required Forge environment settings are present; otherwise it uses
+the demo engine. The selected engine evaluates the issue and converts the
+validated assessment into a presentation model for the UI.
 
 ```text
 Jira issue view
   -> Forge resolver
-  -> Verdict engine
-  -> Context guard
-       -> in-memory Jira repository
-       -> in-memory Confluence repository
-       -> in-memory JSM repository
+  -> runtime selection
+       -> live: JiraIssueContextSource
+            -> shared AssessmentContext
+                 -> live Jira / Confluence / JSM repositories
+       -> incomplete config: all-in-memory demo repositories
   -> status, remediation, and decision trace
   -> validated presentation model
   -> Jira UI
@@ -79,9 +80,9 @@ Jira issue view
 
 The engine applies deterministic rules to the collected evidence, maps evidence
 types to remediation guidance, and records the evaluated rule and blocking
-evidence IDs in a decision trace. The Jira demo uses in-memory repositories
-and fixtures; it does not fetch live Confluence or JSM data, and the current
-demo assessment flow does not use live Jira evidence collection.
+evidence IDs in a decision trace. The Codegeist demo uses in-memory repositories and fixtures when the live
+environment configuration is absent. A fully configured runtime selects live
+Jira, Confluence, and JSM evidence collection.
 
 ## Atlassian products used
 

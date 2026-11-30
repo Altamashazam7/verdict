@@ -4,6 +4,7 @@ import type {
   TargetAssessmentContext,
 } from "../../context-guard/types/assessment-context";
 import { validateAssessmentContext } from "../../context-guard/validation";
+import { isAdrRequirementConflict } from "../adr-requirement-comparison";
 import type {
   ConfluenceRepository,
   ConfluenceRepositoryInput,
@@ -195,8 +196,10 @@ export class InMemoryConfluenceRepository implements ConfluenceRepository {
     }
 
     if (
-      proposedRequirement.normalizedValue ===
-      KAN_4_IN_MEMORY_ADR.requiredValue
+      !isAdrRequirementConflict(
+        KAN_4_IN_MEMORY_ADR.requiredValue,
+        proposedRequirement.normalizedValue,
+      )
     ) {
       return [];
     }

@@ -1,6 +1,6 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
-import { createDemoVerdictEngine } from './verdict-engine/verdict-engine-factory.ts';
+import { createRuntimeVerdictEngine } from './verdict-engine/runtime-verdict-engine-factory.ts';
 import { createAssessmentPresentationModel } from './domain/presentation-model.ts';
 
 const resolver = new Resolver();
@@ -10,8 +10,12 @@ export async function evaluateIssueVerdict(issueKey) {
     throw new Error('A Jira issue key is required.');
   }
 
-  const assessment = await createDemoVerdictEngine().evaluate(issueKey);
-  return createAssessmentPresentationModel(assessment);
+  const runtime = createRuntimeVerdictEngine(process.env);
+  const assessment = await runtime.engine.evaluate(issueKey);
+  return {
+    ...createAssessmentPresentationModel(assessment),
+    runtimeMode: runtime.mode,
+  };
 }
 
 resolver.define('fetchLabels', async (req) => {

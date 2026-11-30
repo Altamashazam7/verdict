@@ -7,7 +7,7 @@
 | 0:30–0:47 | **Move down the evidence cards, then remediation cards.** “Each evidence card shows its source and why it matters. The remediation cards make the next steps concrete: reconcile the ADR, resolve the incident, and obtain security approval.” |
 | 0:47–1:02 | **Expand Decision trace.** “This is the reasoning behind the result: the blocking evidence IDs and evaluated rules are visible, with the time the assessment was generated. Verdict is rule-driven and inspectable, not an unexplained score.” |
 | 1:02–1:16 | **Use the scenario selector to choose KAN-5.** “Now I’ll switch to a separate scenario. KAN-5 has no evidence in its demo assessment, so the same rules return READY, with no remediation actions.” |
-| 1:16–1:30 | **Show KAN-5's empty evidence area and trace.** “That is the contrast: blocking evidence means BLOCKED; no evidence means READY. These are fixed in-memory demo scenarios, not live source integrations, and KAN-5 is not KAN-4 after remediation.” |
+| 1:16–1:30 | **Show KAN-5's empty evidence area and trace.** “That is the contrast: blocking evidence means BLOCKED; no evidence means READY. These are fixed in-memory demo scenarios in the default unconfigured mode, not live source integrations, and KAN-5 is not KAN-4 after remediation.” |
 
 ## Recording notes
 

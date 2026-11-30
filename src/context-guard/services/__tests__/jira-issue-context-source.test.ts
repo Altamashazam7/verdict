@@ -165,6 +165,38 @@ describe("JiraIssueContextSource", () => {
     expect(context.applicableServices.status.status).toBe("not-applicable");
   });
 
+  it("collects stable ADR IDs as ADR references", async () => {
+    const requester = vi.fn(async () =>
+      makeResponse({
+        id: "10001",
+        key: "KAN-4",
+        fields: {
+          customfield_10001: ["ADR-21"],
+          customfield_10002: [
+            { id: "payments", value: "Payments API" },
+          ],
+          customfield_10003: {
+            id: "oauth-20",
+            value: "OAuth 2.0",
+            name: "OAuth 2.0",
+          },
+        },
+      }),
+    );
+    const source = new JiraIssueContextSource(configuration, requester);
+
+    const context = await source.collect("KAN-4");
+
+    expect(context.adrReferences.values).toEqual([
+      {
+        type: "adr-id",
+        value: "ADR-21",
+        sourceField: "customfield_10001",
+        relationshipType: "jira-field",
+      },
+    ]);
+  });
+
   it("marks an unavailable ADR field as failed", async () => {
     const requester = vi.fn(async () =>
       makeResponse({

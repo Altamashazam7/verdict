@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createCompleteAssessmentContext } from "../../../context-guard/fixtures/assessment-context-fixtures";
 import {
   JsmRequestApiRepository,
   JsmRequestConfigurationError,
@@ -19,8 +20,8 @@ vi.mock("@forge/api", () => ({
 const CONFIGURATION: JsmIncidentConfiguration = {
   serviceProjectKey: "HELP",
   incidentIssueTypeId: "10020",
-  p1PriorityIds: ["1"],
-  nonP1PriorityIds: ["2", "3"],
+  blockingPriorityIds: ["1"],
+  reviewPriorityIds: ["2", "3"],
   authenticationServiceComponentIds: ["42"],
   authenticationServiceName: "the authentication platform",
 };
@@ -43,7 +44,7 @@ function makeIncident(overrides: Record<string, unknown> = {}) {
       summary: "Authentication platform remains impacted",
       issuetype: { id: "10020" },
       status: { statusCategory: { key: "indeterminate" } },
-      priority: { id: "1" },
+      priority: { id: "1", name: "P1" },
       issuelinks: [{ inwardIssue: { key: "KAN-4" } }],
       components: [{ id: "42" }],
       ...overrides,
@@ -133,11 +134,13 @@ describe("JsmRequestApiRepository", () => {
     ).resolves.toEqual([]);
   });
 
-  it("returns no evidence for a configured non-P1 incident", async () => {
+  it("returns non-blocking review evidence for a configured review priority", async () => {
     const searchJira = vi.fn(async () =>
       makeResponse(
         {
-          issues: [makeIncident({ priority: { id: "2" } })],
+          issues: [
+            makeIncident({ priority: { id: "2", name: "P2" } }),
+          ],
           isLast: true,
         },
       ),
@@ -149,7 +152,49 @@ describe("JsmRequestApiRepository", () => {
 
     await expect(
       repository.findOpenIncidentEvidence("KAN-4"),
-    ).resolves.toEqual([]);
+    ).resolves.toMatchObject([
+      {
+        title: "Open P2 Incident",
+        blocking: false,
+      },
+    ]);
+  });
+
+  it("matches configured priority names and uses the snapshot issue key", async () => {
+    const searchJira = vi.fn(async () =>
+      makeResponse(
+        {
+          issues: [
+            makeIncident({
+              priority: { id: "50", name: "P1" },
+              issuelinks: [{ inwardIssue: { key: "KAN-7" } }],
+            }),
+          ],
+          isLast: true,
+        },
+      ),
+    );
+    const repository = new JsmRequestApiRepository(
+      {
+        ...CONFIGURATION,
+        blockingPriorityIds: [],
+        reviewPriorityIds: [],
+        blockingPriorityNames: ["P1"],
+        reviewPriorityNames: ["P2"],
+      },
+      searchJira,
+    );
+
+    await expect(
+      repository.findOpenIncidentEvidence(
+        createCompleteAssessmentContext("KAN-7"),
+      ),
+    ).resolves.toHaveLength(1);
+    expect(searchJira).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jql: 'project = HELP AND issuetype = 10020 AND issue in linkedIssues("KAN-7")',
+      }),
+    );
   });
 
   it("returns incident evidence in stable key order", async () => {

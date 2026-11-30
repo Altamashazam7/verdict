@@ -1,5 +1,14 @@
+import { AssessmentContextGuard } from "../context-guard/services/assessment-context-guard";
 import { InMemoryContextGuard } from "../context-guard/services/in-memory-context-guard";
+import {
+  JiraIssueContextSource,
+  type JiraContextConfiguration,
+} from "../context-guard/services/jira-issue-context-source";
 import { InMemoryConfluenceRepository } from "../repositories/implementations/in-memory-confluence-repository";
+import {
+  ConfluenceApiRepository,
+  type ConfluenceApiRepositoryConfiguration,
+} from "../repositories/implementations/confluence-api-repository";
 import { InMemoryJiraIssueRepository } from "../repositories/implementations/in-memory-jira-issue-repository";
 import { InMemoryJsmRepository } from "../repositories/implementations/in-memory-jsm-repository";
 import type { JiraIssueRepository } from "../repositories/jira-issue-repository";
@@ -27,14 +36,24 @@ function createEngine(
   return new VerdictEngine(contextGuard);
 }
 
+export interface LiveVerdictEngineConfiguration {
+  jiraApproval: JiraApprovalConfiguration;
+  jsmIncident: JsmIncidentConfiguration;
+  jiraContext: JiraContextConfiguration;
+  confluence: ConfluenceApiRepositoryConfiguration;
+}
+
 export function createVerdictEngine(
-  approvalConfiguration: JiraApprovalConfiguration,
-  jsmConfiguration: JsmIncidentConfiguration,
+  configuration: LiveVerdictEngineConfiguration,
 ): VerdictEngine {
-  return createEngine(
-    new JiraIssueApiRepository(approvalConfiguration),
-    new JsmRequestApiRepository(jsmConfiguration),
+  const contextSource = new JiraIssueContextSource(configuration.jiraContext);
+  const contextGuard = new AssessmentContextGuard(
+    contextSource,
+    new JiraIssueApiRepository(configuration.jiraApproval),
+    new ConfluenceApiRepository(configuration.confluence),
+    new JsmRequestApiRepository(configuration.jsmIncident),
   );
+  return new VerdictEngine(contextGuard);
 }
 
 export function createDemoVerdictEngine(): VerdictEngine {

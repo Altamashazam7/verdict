@@ -34,8 +34,9 @@ therefore returns **BLOCKED** and the trace lists the blocking evidence IDs.
 The remediation cards recommend reconciling the ADR conflict, resolving the
 incident, and obtaining security approval.
 
-These are illustrative, fixed in-memory demo records. The cards do not resolve
-the underlying items, and KAN-4 does not change to READY during the demo.
+In default demo mode, these are illustrative, fixed in-memory records. The
+cards do not resolve the underlying items, and KAN-4 does not change to READY
+during the demo.
 
 ## Why KAN-5 is READY
 
@@ -59,6 +60,6 @@ KAN-6 and another **BLOCKED** outcome for KAN-7.
 - **Consistent outcomes:** a blocking item blocks, non-blocking evidence needs
   review, and no evidence returns ready.
 
-For accuracy, distinguish the product direction from this demo's boundary:
-the scenarios use in-memory fixtures, not live Jira, Confluence, or JSM
-collection.
+For accuracy, run the walkthrough with live Forge configuration unset so it
+uses the built-in fixtures. A fully configured runtime selects the live
+repositories and is not the fixed Codegeist demo flow.

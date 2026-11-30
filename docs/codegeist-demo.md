@@ -21,16 +21,17 @@ The demo illustrates three deterministic outcomes:
 
 ## Architecture
 
-The current demo runs in a Jira issue panel. The UI invokes a Forge resolver,
-which evaluates the selected issue through the Verdict engine. The engine asks
-an in-memory context guard to gather evidence from in-memory Jira, Confluence,
-and JSM repositories. It applies the status rules, builds remediation actions
-and a decision trace, validates the assessment, then returns a presentation
-model for the panel.
+The Codegeist flow runs in a Jira issue panel. The UI invokes a Forge resolver,
+which evaluates the selected issue through the Verdict engine. With the
+repository's unconfigured demo environment, the engine uses in-memory Jira,
+Confluence, and JSM repositories. When all live Forge environment settings
+are supplied, the resolver instead collects an `AssessmentContext` snapshot
+and uses live repositories. Both paths apply the same status rules and return
+remediation actions and a decision trace.
 
-The Jira-visible scenarios are demo fixtures, not live product data. In
-particular, the demo does not currently fetch evidence from Jira, Confluence,
-or JSM, and remediation cards describe next steps rather than performing them.
+The included Jira-visible scenarios use demo fixtures when live configuration
+is absent. The UI marks that path as **DEMO MODE**. Remediation cards describe
+next steps rather than performing them.
 
 ## Demo flow
 

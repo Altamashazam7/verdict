@@ -1,4 +1,8 @@
 import type { EvidenceItem } from "../../domain/evidence-item";
+import {
+  getAssessmentIssueKey,
+  type AssessmentRepositoryInput,
+} from "../assessment-repository-input";
 import type { JiraIssueRepository } from "../jira-issue-repository";
 
 const KAN_4_MISSING_APPROVAL: readonly EvidenceItem[] = [
@@ -15,8 +19,9 @@ const KAN_4_MISSING_APPROVAL: readonly EvidenceItem[] = [
 
 export class InMemoryJiraIssueRepository implements JiraIssueRepository {
   public async findMissingApprovalEvidence(
-    issueKey: string,
+    input: AssessmentRepositoryInput,
   ): Promise<EvidenceItem[]> {
+    const issueKey = getAssessmentIssueKey(input);
     if (issueKey !== "KAN-4") {
       return [];
     }

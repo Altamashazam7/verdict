@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createCompleteAssessmentContext } from "../../../context-guard/fixtures/assessment-context-fixtures";
 import {
   JiraApprovalConfigurationError,
   JiraIssueApiRepository,
@@ -72,6 +73,26 @@ describe("JiraIssueApiRepository", () => {
       },
     ]);
     expect(requestJira).toHaveBeenCalledWith("KAN-4", "status");
+  });
+
+  it("uses the issue key from an AssessmentContext snapshot", async () => {
+    const requestJira = vi.fn(async () =>
+      makeResponse({ fields: { status: { id: "10001" } } }),
+    );
+    const repository = new JiraIssueApiRepository(
+      {
+        kind: "workflow-status",
+        incompleteValues: ["10001"],
+        completeValues: ["10002"],
+      },
+      requestJira,
+    );
+
+    await repository.findMissingApprovalEvidence(
+      createCompleteAssessmentContext("KAN-7"),
+    );
+
+    expect(requestJira).toHaveBeenCalledWith("KAN-7", "status");
   });
 
   it("returns no evidence for a configured complete workflow status", async () => {

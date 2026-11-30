@@ -1,43 +1,30 @@
-# Live Confluence repository implementation plan
+# Live Confluence repository: implementation and limitations
 
 ## Purpose
 
-This plan describes how to replace the in-memory Confluence repository with a
-read-only live adapter that produces only confirmed `ADR_CONFLICT` evidence.
+The live `ConfluenceApiRepository` is implemented as a read-only adapter for
+the existing `ConfluenceRepository` contract. It requires a target
+`AssessmentContext` and emits blocking `ADR_CONFLICT` evidence only after
+successful, structured comparison.
 
-The implementation must preserve the fail-visible behavior of the current
-architecture. A Confluence API, permission, parsing, or metadata failure must
-reject evidence collection rather than becoming an empty result that the
-VerdictEngine could interpret as `READY`.
-
-This plan implements the deterministic ADR strategy in
-[ADR conflict strategy](./adr-conflict-strategy.md). It does not change Forge
-modules, `manifest.yml`, UI code, or existing source contracts.
+The adapter preserves fail-visible behavior: an API, permission, context,
+metadata, or resolution error rejects evidence collection instead of becoming
+an empty result that the VerdictEngine could interpret as `READY`. This
+document records the implemented behavior and remaining deployment boundary.
 
 ## Current integration boundary
 
-The existing `ConfluenceRepository` accepts only an issue key and returns
-`EvidenceItem[]`. The existing `InMemoryContextGuard` also calls Jira, JSM, and
-Confluence independently with `Promise.all`.
+`ConfluenceRepository` retains its existing contract. The live adapter accepts
+the target `AssessmentContext`; the in-memory demo repository continues to
+support the existing demo path. `AssessmentContextGuard` collects Jira context
+then passes that same target snapshot to the Jira, Confluence, and JSM
+repositories.
 
-That boundary is insufficient for reliable ADR conflict detection because it
-does not provide:
-
-- an explicit Jira-to-Confluence ADR relationship;
-- the work item's applicable service or system;
-- structured proposed requirement values; and
-- the Jira-side stable field or relationship source.
-
-The implementation therefore has two required workstreams:
-
-1. Extend the assessment context or repository input with trusted Jira facts
-   before invoking Confluence.
-2. Add a live Confluence adapter that resolves linked ADR pages and compares
-   structured values.
-
-The Confluence adapter must not infer Jira requirements from descriptions,
-labels, prose, or issue-key text. The Jira repository or assessment context
-layer must supply typed facts.
+That context supplies the explicit ADR references, applicable services, and
+typed proposed requirement values. The adapter does not infer requirements
+from descriptions, labels, or free-form prose. The resolver selects the live
+engine when all required Forge environment settings are present; missing
+settings preserve the in-memory demo path.
 
 ## Required Confluence APIs
 
@@ -52,59 +39,49 @@ turn a user-permission omission into "no conflict."
 
 ### Discovery
 
-Use the Confluence v1 content search endpoint:
+ADR-ID references use the Confluence v1 content search endpoint:
 
 - `GET /wiki/rest/api/content/search`
 - CQL parameter: `cql`
 - Pagination parameters: `start` and `limit`
 
-Discovery is limited to a configured ADR space and exact relationship metadata.
-Example CQL discovers candidates only and must not be used as evidence:
+Discovery is limited to the configured ADR space. The adapter uses title
+matching to find candidates; it then verifies the exact ADR ID in the
+configured content property. Search results are never evidence by themselves:
 
-- `type=page AND space="ADR"`
-- a candidate can also be restricted by an ADR identifier, exact Jira key
-  relationship, or configured label
+- `type = page AND space = "<ADR_SPACE_KEY>" AND title ~ "<ADR_ID>"`
 
-CQL full-text text matching must not establish that a Jira issue is governed by
-an ADR. It may only discover candidates for structured relationship resolution.
+Direct content-ID and supported canonical-URL references skip search. The
+complete paginated result is required; incomplete search rejects collection.
 
 The search response must be fully paginated. A partial or unvalidated search
 result is a collection failure.
 
 ### Page selection
 
-For each resolved content ID, use:
+For each resolved content ID, the adapter requests:
 
-- `GET /wiki/rest/api/content/{id}?expand=body.storage,version,metadata.labels`
+- `GET /wiki/rest/api/content/{id}?expand=version,space`
+- `GET /wiki/rest/api/content/{id}/property/{propertyKey}`
 
-This fetch supplies:
+The page response supplies:
 
 - page title;
 - stable Confluence content ID;
 - page version;
-- page status;
-- storage-format body;
-- labels used only as discovery or template hints.
+- page status and ADR space key.
 
 Use the page version in evidence provenance. Do not use an arbitrary search
-summary as the authoritative ADR revision.
+summary as the authoritative ADR revision. Page body parsing and labels are
+not part of the current implementation.
 
 ### Structured metadata
 
-The preferred source of authoritative metadata is Confluence content properties.
-When content properties are available for the MVP:
-
-- `GET /wiki/rest/api/content/{id}/property`
-- `GET /wiki/rest/api/content/{id}/property/{propertyKey}`
-
-Page storage body data may be used for human-readable display and validation,
-but it must not override typed ADR properties. If the body and property metadata
-disagree, surface a metadata inconsistency error.
-
-If content properties are not used in the first deployment, a controlled ADR
-template can be the source only if the template fields are parsed with strict
-validation and a stable ADR identifier exists. The implementation should prefer
-properties because table or text parsing can lose structure.
+The configured property value is strictly validated. It contains
+`schemaVersion: 1`, `adrId`, `decisionState`, `isCurrent`,
+`applicableServices`, and `requirements`. Each requirement currently supports
+only `operator: "equals"` and `valueType: "enum-id"`; requirement keys must be
+unique. The live integration guide documents the complete property example.
 
 ### Required scopes
 
@@ -114,47 +91,44 @@ The live adapter requires classic Confluence scopes:
 - `read:confluence-content.all`
 
 These scopes are additional to the existing `read:jira-work` scope. No Confluence
-write scopes are needed. Scope or manifest changes are deployment concerns and
-must not be made as part of this plan.
+write scopes are needed. The scopes are declared in `manifest.yml`; a deploy
+and install upgrade are required before using the live API against a site.
 
-## Required metadata model
+## Metadata currently read and validated
 
-All metadata below must be authoritative, typed, and validated before comparison.
+The adapter reads the page identity and revision from the content API, the ADR
+relationship and proposed values from `AssessmentContext`, and the following
+typed fields from the configured content property:
 
 | Metadata field | Required form | Purpose |
 | --- | --- | --- |
-| `adrId` | Stable non-empty identifier, for example `ADR-21` | Separates a decision from mutable page titles and URLs |
-| `pageId` | Stable Confluence content ID | Supplies evidence provenance and retrieval identity |
-| `pageVersion` | Positive integer | Identifies the exact inspected revision |
-| `pageTitle` | Non-empty title | Makes evidence reviewable |
-| `pageUrl` | Canonical Confluence page URL | Supports direct review |
-| `decisionState` | Controlled enum | Determines whether the ADR is accepted, draft, rejected, archived, or superseded |
-| `isCurrent` | Boolean derived from or validated against supersession metadata | Prevents superseded or duplicate decisions from constraining an assessment |
-| `supersedes` | Optional list of ADR IDs or content IDs | Shows which earlier decision this page replaces |
-| `supersededBy` | Optional ADR ID or content ID | Marks the page as obsolete |
-| `applicableServices` | Non-empty list of stable service/system identifiers | Confirms the ADR scope |
-| `requirements` | Non-empty list for an active ADR | Provides deterministic comparison inputs |
-| `relationship` | Jira issue key, Jira relationship field, or resolved link type | Establishes the issue-to-ADR relationship |
+| `adrId` | Stable non-empty identifier, for example `ADR-21` | Verified against the explicit ADR-ID reference |
+| `decisionState` | `accepted`, `draft`, `rejected`, `archived`, or `superseded` | Determines whether the ADR is eligible for comparison |
+| `isCurrent` | Boolean supplied by the property | Prevents explicitly non-current decisions from constraining an assessment |
+| `applicableServices` | List of stable service/system identifiers | Confirms the ADR scope |
+| `requirements` | List of structured requirement values | Provides deterministic comparison inputs |
+| `pageId` | Positive numeric Confluence content ID | Supplies evidence provenance and retrieval identity |
+| `pageVersion` | Positive integer from the page response | Identifies the inspected revision |
+| `pageTitle` | Non-empty title from the page response | Makes evidence reviewable |
+| `adrReferences` | Typed assessment-context relationship | Establishes the issue-to-ADR relationship |
 
-Each requirement in `requirements` must contain:
+Each entry in `requirements` must contain:
 
 | Requirement field | Required form | Purpose |
 | --- | --- | --- |
 | `key` | Stable identifier, for example `oauth.protocol` | Pairs the ADR value with a Jira proposed value |
-| `operator` | One of the configured supported operators | Prevents ambiguous string interpretation |
-| `requiredValue` | Typed normalized value | Supplies the authoritative required value |
-| `valueType` | For example string, enum, or later numeric/version type | Validates the normalized value |
+| `operator` | `equals` | Prevents ambiguous string interpretation |
+| `requiredValue` | Non-empty normalized enum ID | Supplies the authoritative required value |
+| `valueType` | `enum-id` | Validates the normalized value |
 
-The MVP supports exact equality for an agreed allowlist of enumerated
-requirement keys. The first implementation must not infer version ranges,
-numeric minimums, semantic versions, alternatives, or negation unless their
-comparators are separately defined and tested.
+The current adapter supports exact equality for `enum-id` requirements. It does
+not infer version ranges, numeric minimums, semantic versions, alternatives, or
+negation.
 
-An active ADR may have no requirements only if that state is explicitly
-classified as informational and produces no ADR conflict evidence. It must
-not be silently interpreted as a match or a mismatch.
+An active ADR with an empty `requirements` array produces no conflict evidence;
+it does not establish a match for any proposed requirement.
 
-### Metadata consistency rules
+### Validation and consistency rules
 
 Before comparison, reject:
 
@@ -162,38 +136,30 @@ Before comparison, reject:
 - a missing content ID or page version;
 - an unknown decision state;
 - conflicting state fields;
-- missing applicability;
+- missing applicability on an accepted/current ADR;
 - missing or ambiguous requirement keys;
 - duplicate requirement keys in one ADR revision;
 - an unsupported comparison operator;
 - multiple accepted/current pages with the same ADR ID;
-- conflicting supersession information;
 - an ADR whose scope does not match the assessment's service/system;
 - a stale or unresolved page relationship.
 
-## ADR page structure assumptions
+## ADR page conventions not currently parsed
 
 The implementation assumes a controlled ADR space and a small, reviewable
 template:
 
-1. The page title starts with or clearly contains the stable ADR identifier.
-2. A controlled content property stores the ADR metadata model.
-3. The page body contains human-readable Context, Decision, and Consequences
-   sections.
-4. The active requirement table or property list uses stable requirement keys.
-5. The page uses explicit `accepted/current`, `superseded`, `draft`, `rejected`,
-   or `archived` state.
-6. Supersession is represented on the page or in metadata, not assumed from
-   page title alone.
-7. Jira-to-ADR relationships come from a structured Jira field or remote issue
-   link containing a Confluence page URL or stable content ID.
+1. The configured content property stores the ADR metadata model.
+2. The page body should contain human-readable Context, Decision, and
+   Consequences sections for reviewers; the adapter does not parse the body.
+3. ADR-ID lookup uses title matching only for candidate discovery and verifies
+   the exact ID in the content property.
+4. The assessment context supplies the structured relationship and proposed
+   values; the adapter does not query Jira independently.
 
-Confluence labels may aid discovery, but a label alone is not a relationship or
-an accepted state.
-
-The template should be introduced and validated only after tenant-specific page
-structure and stable IDs are agreed. The repository must fail validation for
-pages that do not comply rather than attempting to parse free-form prose.
+Confluence labels and page prose do not establish a relationship or accepted
+state. The page must be in the configured ADR space and have the configured
+property.
 
 ## Jira-side comparison inputs
 
@@ -248,10 +214,11 @@ existence, title similarity, or a missing Jira-side value.
 3. Reject unresolved links, page type mismatches, duplicate content IDs, and
    conflicting references.
 4. Search the configured ADR space for candidate pages only if an issue uses an
-   identifier rather than a direct content ID. Paginate the complete result.
-5. Fetch each candidate page body, version, labels, and structured properties.
-6. Validate the ADR model and reject stale or ambiguous metadata.
-7. Select exactly one accepted/current ADR revision for each stable ADR ID.
+   ADR identifier rather than a direct content ID. Paginate the complete result.
+5. Fetch each candidate page's identity, title, status, space, version, and
+   configured content property.
+6. Validate the ADR property and reject malformed or ambiguous metadata.
+7. Select an accepted/current ADR page for each stable ADR ID.
 8. Confirm that the ADR applicability overlaps the issue's applicable
    service/system.
 9. For each supported requirement key, pair the ADR normalized required value
@@ -273,12 +240,10 @@ Unsupported operators and missing values must reject evidence collection.
 
 ### API responses
 
-- Check HTTP status before parsing JSON or storage body content.
+- Check HTTP status before parsing JSON.
 - Validate top-level response objects and required arrays.
 - Reject malformed, truncated, or unexpected response shapes.
-- Reject missing content IDs, versions, bodies, metadata, or property values.
-- Reject unsupported body representations or conversion results that cannot
-  preserve the required metadata.
+- Reject missing content IDs, versions, page metadata, or property values.
 
 ### Pagination
 
@@ -287,18 +252,17 @@ Unsupported operators and missing values must reject evidence collection.
 - If pagination metadata is unavailable or inconsistent, fail collection.
 - Never infer an empty result from the first search page.
 
-### Retries and backoff
+### Retries and caching
 
-- Honor `Retry-After` for 429 responses with bounded retry counts.
-- Use bounded exponential backoff for transient 5xx or network failures.
-- Surface the terminal error after retry exhaustion.
-- Do not cache an error or expose a zero-evidence fallback.
+- The adapter currently does not retry 429, 5xx, or network failures; each
+  unsuccessful request rejects evidence collection.
+- The adapter does not cache page or property data.
+- Add bounded retries only with explicit limits and coverage for retry
+  exhaustion; never expose a zero-evidence fallback.
 
 ### Validation and ambiguity
 
 - Draft, rejected, archived, and superseded pages do not establish constraints.
-- A missing current successor or ambiguous supersession chain is an error,
-  unless tenant policy explicitly defines the page as out of scope.
 - Duplicate accepted/current pages for the same ADR ID are an error.
 - Conflicting relationship or applicability metadata is an error.
 
@@ -313,12 +277,12 @@ The adapter requires multiple independent checks before emitting evidence:
 | Risk | Mitigation |
 | --- | --- |
 | Text-search hit | Search only discovers candidates; structured relationship and metadata are mandatory |
-| Wrong page revision | Fetch the exact page ID and version; inspect status and supersession |
+| Wrong page revision | Fetch the exact page ID and version; inspect page status and ADR metadata |
 | Draft or obsolete ADR | Reject or exclude non-accepted, superseded, and archived pages |
 | Duplicate current ADR | Fail rather than choosing one arbitrarily |
 | Wrong applicability | Compare explicit service/system identifiers |
 | Naive string inequality | Support only declared, typed comparators |
-| Storage-format parsing loss | Prefer content properties; validate body only as a secondary human-readable representation |
+| Unstructured page prose | Ignore body prose; use the validated content property |
 | Stale metadata | Reject ambiguity and duplicate current decisions; do not cache MVP reads |
 | Permission-filtered search | Treat 401/403, incomplete pagination, or inaccessible linked pages as failures |
 | Incorrect Jira relationship | Require exact structured links or exact designated Jira key metadata |
@@ -326,104 +290,64 @@ The adapter requires multiple independent checks before emitting evidence:
 | Example or quoted legacy value | Pair only with an explicit proposed requirement key |
 | One uncertain field among several | Fail collection for incomplete evidence rather than emitting partial results |
 
-## MVP approach
+## Implemented MVP behavior
 
-The MVP should deliberately implement a narrow but dependable path:
+The current code implements a narrow path:
 
-1. Configure one ADR space and its stable page property key.
-2. Require direct Confluence page URLs or content IDs in a designated Jira
-   relationship field.
-3. Require an assessment-context source for applicable services and proposed
-   requirement values.
-4. Support only accepted/current ADR pages and a small allowlist of exact
-   equality requirements.
-5. Prefer content properties for machine-readable ADR metadata.
-6. Fetch only linked pages and fully validate each selected revision.
-7. Emit one blocking item per confirmed exact-value mismatch.
-8. Return no evidence only after a complete successful evaluation.
-9. Keep caching disabled for the MVP.
-10. Keep live demo and all-in-memory demo wiring explicitly separate.
+1. Requires configured ADR space and content-property keys.
+2. Resolves content IDs, supported canonical URLs, and ADR IDs from the target
+   assessment context.
+3. Uses `asUser()` and paginated CQL candidate discovery for ADR-ID references.
+4. Validates page metadata and a strict property schema.
+5. Evaluates only accepted/current ADRs that apply to the assessment services.
+6. Supports exact equality for `enum-id` requirements and emits blocking
+   evidence for confirmed mismatches.
+7. Rejects API, permission, context, parsing, and ambiguity failures instead
+   of returning empty evidence.
+8. Keeps the configured live engine factory separate from the all-in-memory
+   demo engine and active demo resolver.
 
-The MVP should not add a general natural-language parser, page-content search
-inference, CQL-only relationship detection, semantic version comparison,
-waivers, or machine-learning classification.
+The adapter does not parse ADR body text, retry requests, cache results, support
+other comparators, or configure a live tenant. These remain out of scope until
+their behavior is specified and tested.
 
-## Test strategy
+## Test coverage and connected-site checks
 
-Use focused Vitest unit tests for the adapter and integration-style request
-mocks before adding live repository wiring.
+The adapter has focused Vitest coverage for conflict and match outcomes,
+canonical URL and ADR-ID resolution, paginated discovery, stale/history
+handling, applicability, failed context, missing service context, API errors,
+and malformed metadata. The context guard has a separate test proving that the
+collected target context reaches Confluence.
 
-### Unit tests
+The requester is mocked in unit tests; those tests do not prove Forge
+authorization or tenant-specific content-property setup. Before using the live
+factory on a customer site, add connected-site smoke coverage for:
 
-Cover:
+- the acting user's Confluence permissions and both declared scopes;
+- a configured ADR space, property key, and representative metadata values;
+- successful page/property reads and a deliberately inaccessible page;
+- a complete search result where the ADR ID appears on a later page;
+- a malformed or missing property and a genuinely ambiguous current ADR.
 
-- exact equal proposed and required values;
-- exact conflicting proposed and required values;
-- multiple requirement keys with mixed match/conflict outcomes;
-- no linked ADR;
-- one confirmed conflict maps to one stable `ADR_CONFLICT` item;
-- independent evidence copies;
-- missing or unsupported operator;
-- missing proposed value;
-- missing required value;
-- duplicate requirement keys;
-- unknown decision state;
-- draft, rejected, archived, and superseded pages;
-- duplicate accepted/current ADR pages;
-- direct page ID and Jira URL resolution;
-- unresolved or ambiguous Jira ADR relationship;
-- wrong applicable service;
-- matching applicability;
-- malformed content property and storage body;
-- property/body disagreement;
-- first and later search pagination pages;
-- stale and superseding ADR metadata.
-
-### Request and HTTP tests
-
-Mock the Confluence requester with deterministic responses for:
-
-- 200 valid search and page responses;
-- 401 authentication failure;
-- 403 permission failure;
-- 404 missing linked page;
-- 429 with and without `Retry-After`;
-- transient 5xx responses;
-- exhausted retry attempts;
-- malformed JSON;
-- incomplete search pagination;
-- missing page version;
-- missing body expansion;
-- unsupported body representation;
-- content property missing or malformed.
-
-Assert that all failures reject evidence collection and that no empty evidence
-fallback is produced.
+The adapter currently has no retry behavior, body parsing, or caching; the
+tests do not claim those behaviors.
 
 ### Context guard tests
 
-Verify:
+Existing coverage verifies that:
 
-- Confluence receives the complete required context;
-- independent repository rejection still rejects the full assessment;
-- a successful empty Confluence result is distinguishable from a failed read;
-- live Confluence evidence combines with Jira and JSM evidence only after
-  complete collection;
-- evidence ordering and copies remain stable.
+- Confluence receives the collected target assessment context.
 
-### Integration and cutover tests
-
-Before live wiring:
+The full app still needs connected-site cutover validation:
 
 1. Create dedicated ADR pages in a development Confluence space.
-2. Configure direct Jira-to-Confluence links for positive, negative, and
-   superseded scenarios.
+2. Configure Jira context fields for positive, matching, and superseded
+   scenarios.
 3. Smoke-test `api.asUser().requestConfluence(...)` using the acting user's
    permissions.
-4. Validate classic scope availability after any approved manifest change.
-5. Verify exact, full search pagination and property retrieval.
-6. Confirm missing permissions fail visibly rather than producing no evidence.
-7. Keep the all-in-memory demo engine separate from the live engine.
+4. Verify search pagination and property retrieval end-to-end.
+5. Confirm missing permissions fail visibly rather than producing no evidence.
+6. Keep the all-in-memory demo engine separate from the live engine.
 
 The cutover gate is that a live KAN-4 fixture can produce the three intended
 evidence types only with complete, valid Jira, JSM, and Confluence data. A
@@ -435,7 +359,8 @@ The live Confluence repository is complete when:
 
 - it requires the Jira-side relationship and structured proposed values;
 - it reads only in the configured ADR space and exact resolved pages;
-- it fully validates page version, state, scope, supersession, and metadata;
+- it validates page version, decision state, applicability, and property
+  metadata;
 - it supports only explicitly defined MVP comparators;
 - it emits one blocking `ADR_CONFLICT` item only for confirmed mismatches;
 - it preserves evidence provenance;

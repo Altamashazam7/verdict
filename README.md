@@ -8,7 +8,9 @@ whether work is ready, but why the assessment reached that outcome.
 
 > **Demo status:** Verdict is a working Jira prototype. The current scenarios
 > use fixed in-memory demo data; they do not collect live Jira, Confluence, or
-> Jira Service Management (JSM) evidence.
+> Jira Service Management (JSM) evidence. When complete Forge environment
+> configuration is provided, the resolver selects the live integrations
+> instead; otherwise the UI marks results as **DEMO MODE**.
 
 ## The problem
 
@@ -57,20 +59,21 @@ pipeline and returns a presentation model for the UI.
 ```text
 Jira issue view
   -> Forge resolver
-  -> Verdict engine
-  -> Context guard
-       -> in-memory Jira evidence
-       -> in-memory Confluence evidence
-       -> in-memory JSM evidence
+  -> Runtime selection
+       -> complete Forge config: JiraIssueContextSource
+            -> one AssessmentContext snapshot
+                 -> live Jira evidence
+                 -> live Confluence evidence
+                 -> live JSM evidence
+       -> incomplete config: all-in-memory demo engine
   -> validated assessment and decision trace
   -> presentation model rendered in the Jira view
 ```
 
 The Verdict engine derives a status from the evidence, maps evidence types to
 remediation guidance, records the rules used, and validates the assessment.
-The current demo engine is wired to in-memory repositories and scenario
-fixtures. Source labels describe the example evidence; they do not indicate
-that live product APIs were queried.
+The demo engine remains wired to in-memory repositories and scenario fixtures.
+Live evaluation collects one issue snapshot before running the repositories.
 
 ## Demo scenarios
 
@@ -140,15 +143,15 @@ Run the automated test suite from the repository root:
 npm test
 ```
 
-The project uses Vitest. The current project baseline is **132 passing tests**.
+The project uses Vitest.
 
 ## Current limitations
 
-- Demo evidence comes from in-memory repositories and fixtures, not live Jira,
-  Confluence, or JSM integrations.
-- Evidence collection status and source freshness are not shown in the demo.
-  An empty fixture produces READY; it does not prove that live sources were
-  checked successfully.
+- Demo evidence comes from in-memory repositories and fixtures. Live
+  integrations require complete, tenant-specific Forge environment values and
+  connected-site validation.
+- Evidence freshness is not shown. In demo mode, an empty fixture can produce
+  READY; the runtime mode label makes clear that live sources were not checked.
 - Remediation actions are informational and do not update product data.
 - The scenarios are fixed. Resolving KAN-4 evidence does not make KAN-4 READY.
 - The demo does not enforce an approval workflow or keep an audit history of
@@ -156,7 +159,8 @@ The project uses Vitest. The current project baseline is **132 passing tests**.
 
 ## Future roadmap
 
-- Add permission-aware Jira, Confluence, and JSM evidence collection.
+- Complete connected-site validation for the permission-aware live Jira,
+  Confluence, and JSM repositories.
 - Preserve evidence provenance, freshness, and collection failures so missing
   data cannot be mistaken for an empty assessment.
 - Support customer-configured evidence relationships and deterministic policy
@@ -172,3 +176,4 @@ The project uses Vitest. The current project baseline is **132 passing tests**.
 - [Codegeist demo overview](docs/codegeist-demo.md)
 - [Judge walkthrough](docs/judge-walkthrough.md)
 - [90-second recording script](docs/demo-recording-script.md)
+- [Runtime configuration](docs/integrations/runtime-configuration.md)

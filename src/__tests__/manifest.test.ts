@@ -19,8 +19,9 @@ describe("Forge manifest Jira module", () => {
     expect(manifest).toContain("function: resolver");
   });
 
-  it("does not add product scopes or Confluence permissions", () => {
-    expect(manifest).not.toContain("search:confluence");
-    expect(manifest).not.toContain("read:confluence-content");
+  it("declares only the required read and search Confluence scopes", () => {
+    expect(manifest).toContain("search:confluence");
+    expect(manifest).toContain("read:confluence-content.all");
+    expect(manifest).not.toContain("write:confluence");
   });
 });

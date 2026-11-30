@@ -1,19 +1,13 @@
 import type { EvidenceItem } from "../domain/evidence-item";
-import type { AssessmentContext } from "../context-guard/types/assessment-context";
+import type { AssessmentRepositoryInput } from "./assessment-repository-input";
 
-export type ConfluenceRepositoryInput = string | AssessmentContext;
+export type ConfluenceRepositoryInput = AssessmentRepositoryInput;
 
 export interface ConfluenceRepository {
   /**
    * Returns architecture-conflict evidence associated with the Jira issue.
-   * The issue-key overload is retained for backward-compatible demo callers.
+   * Demo callers may continue passing an issue key instead of a snapshot.
    */
-  findArchitectureConflictEvidence(
-    context: AssessmentContext,
-  ): Promise<EvidenceItem[]>;
-  findArchitectureConflictEvidence(
-    issueKey: string,
-  ): Promise<EvidenceItem[]>;
   findArchitectureConflictEvidence(
     input: ConfluenceRepositoryInput,
   ): Promise<EvidenceItem[]>;
