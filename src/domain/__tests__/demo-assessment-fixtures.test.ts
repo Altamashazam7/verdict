@@ -25,6 +25,14 @@ describe("demo assessment fixtures", () => {
     expect(fixture.evidence).toHaveLength(1);
     expect(fixture.evidence[0].type).toBe("OPEN_INCIDENT");
     expect(fixture.evidence[0].blocking).toBe(false);
+    expect(fixture.remediationActions).toEqual([
+      {
+        id: "address-open-incident",
+        title: "Address the open incident",
+        description:
+          "Review the incident and take the appropriate action before proceeding with approval.",
+      },
+    ]);
     expect(fixture.decisionTrace.evaluatedRules).toEqual([
       "EVIDENCE_EXISTS",
       "OPEN_INCIDENT",

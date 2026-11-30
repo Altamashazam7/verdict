@@ -35,10 +35,10 @@ const ADR_REMEDIATION: RemediationAction = {
 };
 
 const INCIDENT_REMEDIATION: RemediationAction = {
-  id: "resolve-p1-incident",
-  title: "Resolve the P1 incident",
+  id: "address-open-incident",
+  title: "Address the open incident",
   description:
-    "Resolve the open P1 incident before proceeding with approval.",
+    "Review the incident and take the appropriate action before proceeding with approval.",
 };
 
 export function createKan5ReadyFixture(): VerdictAssessment {

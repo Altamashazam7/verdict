@@ -41,10 +41,11 @@ function deriveRemediationActions(
         });
         break;
       case "OPEN_INCIDENT":
-        actions.set("resolve-p1-incident", {
-          id: "resolve-p1-incident",
-          title: "Resolve the P1 incident",
-          description: "Resolve the open P1 incident before proceeding with approval.",
+        actions.set("address-open-incident", {
+          id: "address-open-incident",
+          title: "Address the open incident",
+          description:
+            "Review the incident and take the appropriate action before proceeding with approval.",
         });
         break;
       case "MISSING_APPROVAL":

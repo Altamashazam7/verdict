@@ -56,7 +56,7 @@ The engine maps evidence types to these actions:
 | Evidence type | Remediation |
 | --- | --- |
 | `ADR_CONFLICT` | Resolve the ADR conflict |
-| `OPEN_INCIDENT` | Resolve the P1 incident |
+| `OPEN_INCIDENT` | Address the open incident |
 | `MISSING_APPROVAL` | Obtain security approval |
 
 Remediation does not itself change evidence or status. A new assessment must be

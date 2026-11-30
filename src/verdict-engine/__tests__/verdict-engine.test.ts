@@ -3,6 +3,7 @@ import type { EvidenceItem } from "../../domain/evidence-item";
 import type { ContextGuard } from "../../context-guard/contracts/context-guard";
 import { createDemoVerdictEngine } from "../verdict-engine-factory";
 import { VerdictEngine, deriveVerdictStatus } from "../verdict-engine";
+import { createAssessmentPresentationModel } from "../../domain/presentation-model";
 
 const evidenceItem = (
   overrides: Partial<EvidenceItem> = {},
@@ -88,6 +89,9 @@ describe("VerdictEngine", () => {
       "MISSING_APPROVAL",
     ]);
     expect(assessment.decisionTrace.generatedAt).toBe(assessment.evaluatedAt);
+    expect(assessment.remediationActions.map((action) => action.title)).toEqual(
+      expect.arrayContaining(["Address the open incident"]),
+    );
   });
 
   it("returns ready for an issue without evidence", async () => {
@@ -126,6 +130,23 @@ describe("VerdictEngine", () => {
     expect(assessment.decisionTrace.evaluatedRules).toEqual([
       "EVIDENCE_EXISTS",
       "OPEN_INCIDENT",
+    ]);
+    expect(assessment.remediationActions).toEqual([
+      {
+        id: "address-open-incident",
+        title: "Address the open incident",
+        description:
+          "Review the incident and take the appropriate action before proceeding with approval.",
+      },
+    ]);
+
+    const presentation = createAssessmentPresentationModel(assessment);
+    expect(presentation.statusBanner.status).toBe("NEEDS_REVIEW");
+    expect(presentation.remediationCards[0].title).toBe(
+      "Address the open incident",
+    );
+    expect(presentation.demoStory.recommendedActions).toEqual([
+      "Address the open incident",
     ]);
   });
 
