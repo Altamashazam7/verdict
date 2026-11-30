@@ -44,6 +44,9 @@ describe("createAssessmentPresentationModel", () => {
       message: "Blocking evidence requires action for KAN-7.",
       tone: "danger",
       issueKey: "KAN-7",
+      blockerCount: 1,
+      whyThisVerdict:
+        "1 blocking item prevented approval under the Verdict rules.",
     });
     expect(model.evidenceCards).toEqual([
       {
@@ -74,6 +77,29 @@ describe("createAssessmentPresentationModel", () => {
       evaluatedRules: ["ANY_BLOCKING_EVIDENCE", "ADR_CONFLICT"],
       generatedAt: "2026-11-29T21:53:01.000Z",
     });
+    expect(model.whyThisVerdict).toEqual({
+      summary:
+        "1 blocking item prevented approval under the Verdict rules.",
+      blockerCount: 1,
+      evidenceCount: 1,
+      sourceCount: 1,
+      remediationCount: 1,
+    });
+    expect(model.demoStory).toEqual({
+      issueKey: "KAN-7",
+      status: "BLOCKED",
+      heading: "KAN-7 is blocked",
+      summary:
+        "One or more blocking evidence items prevent this demo scenario from passing.",
+      blockers: [
+        {
+          title: "ADR Conflict",
+          description:
+            "ADR-32 requires data.residency=eu. KAN-7 proposes data.residency=us.",
+        },
+      ],
+      recommendedActions: ["Resolve the ADR conflict"],
+    });
   });
 
   it("maps ready assessments to success presentation", () => {
@@ -95,6 +121,67 @@ describe("createAssessmentPresentationModel", () => {
     expect(model.statusBanner.tone).toBe("success");
     expect(model.evidenceCards).toEqual([]);
     expect(model.remediationCards).toEqual([]);
+    expect(model.demoStory).toEqual({
+      issueKey: "KAN-5",
+      status: "READY",
+      heading: "KAN-5 passed",
+      summary:
+        "This scenario passed because no blocking or review evidence remains.",
+      blockers: [],
+      recommendedActions: ["No remediation is required."],
+    });
+  });
+
+  it("maps the judge-focused KAN-4 story", () => {
+    const model = createAssessmentPresentationModel({
+      issueKey: "KAN-4",
+      status: "BLOCKED",
+      evidence: [],
+      remediationActions: [],
+      evaluatedAt: "2026-11-29T21:53:01.000Z",
+      decisionTrace: {
+        status: "BLOCKED",
+        blockingEvidenceIds: [
+          "adr-conflict",
+          "open-p1-incident",
+          "missing-security-approval",
+        ],
+        evaluatedRules: [
+          "ANY_BLOCKING_EVIDENCE",
+          "ADR_CONFLICT",
+          "OPEN_INCIDENT",
+          "MISSING_APPROVAL",
+        ],
+        generatedAt: "2026-11-29T21:53:01.000Z",
+      },
+    });
+
+    expect(model.demoStory).toEqual({
+      issueKey: "KAN-4",
+      status: "BLOCKED",
+      heading: "KAN-4 demo story",
+      summary:
+        "KAN-4 is blocked because three independent concerns remain unresolved.",
+      blockers: [
+        {
+          title: "ADR conflict",
+          description: "ADR-21 conflicts with OAuth 2.0 usage.",
+        },
+        {
+          title: "Open P1 incident",
+          description: "INC-92 remains open.",
+        },
+        {
+          title: "Missing security approval",
+          description: "Security approval is missing.",
+        },
+      ],
+      recommendedActions: [
+        "Resolve the ADR conflict.",
+        "Resolve the incident.",
+        "Complete security approval.",
+      ],
+    });
   });
 
   it("maps needs-review evidence to warning presentation", () => {

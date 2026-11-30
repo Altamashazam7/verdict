@@ -68,4 +68,27 @@ describe("Forge demo resolver", () => {
       "A Jira issue key is required",
     );
   });
+
+  it("registers evaluateVerdict for demo scenario payloads", () => {
+    expect(resolverDefinitions.has("evaluateVerdict")).toBe(true);
+  });
+
+  it("evaluates a demo scenario key supplied in the resolver payload", async () => {
+    const evaluateVerdict = resolverDefinitions.get("evaluateVerdict");
+    expect(evaluateVerdict).toBeDefined();
+
+    const model = await evaluateVerdict?.({
+      payload: { issueKey: "KAN-7" },
+      context: {
+        extension: {
+          issue: {
+            key: "KAN-4",
+          },
+        },
+      },
+    });
+
+    expect(model.statusBanner.status).toBe("BLOCKED");
+    expect(model.statusBanner.issueKey).toBe("KAN-7");
+  });
 });

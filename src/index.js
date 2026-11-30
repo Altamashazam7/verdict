@@ -31,7 +31,10 @@ resolver.define('fetchLabels', async (req) => {
 });
 
 resolver.define('evaluateVerdict', async (req) => {
-  const issueKey = req.context.extension.issue.key;
+  const issueKey =
+    req.payload && typeof req.payload.issueKey === 'string'
+      ? req.payload.issueKey
+      : req.context.extension.issue.key;
   return evaluateIssueVerdict(issueKey);
 });
 
